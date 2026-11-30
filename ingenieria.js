@@ -4567,7 +4567,7 @@ function ordAplicar(t, lista, porDefecto, get){
    el estado de asistencia, o NO ENTREGO cuando estuvo activa y no llenó su
    boleta virtual. El monto lo pone el servidor con `incentivos_tabla`: aquí
    no se recalcula nada, solo se pinta y se exporta. */
-let INC=null, INC_TABLA=[];
+let INC=null, INC_TABLA=[], INC_TV={desde:null,ant:[],desdeAnt:null};
 const LETRA_BONO = n => String.fromCharCode(64 + Number(n));   // 1 -> A
 const soles = v => (Math.round((+v||0)*100)/100).toFixed(2);
 
@@ -4698,7 +4698,7 @@ async function cargarIncTabla(){
   try{
     const r=await rpc("fn_incentivos_tabla_listar",{p_dni:ING.dni,p_token:ING.token});
     if(!r.ok){ mostrarError(r.error||"Error"); $("tablaIncCat").innerHTML=""; return; }
-    INC_TABLA=r.items||[]; incPintarTabla();
+    INC_TABLA=r.items||[]; INC_TV={desde:r.desde||null,ant:r.anterior||[],desdeAnt:r.desde_anterior||null}; incPintarTabla();
   }catch(e){ $("tablaIncCat").innerHTML=""; mostrarError(e.message); }
 }
 /* Abreviatura del área de apoyo: lo que va entre paréntesis (UDP) o las 3 primeras letras. */
@@ -4784,6 +4784,8 @@ async function incTabGuardar(k){
 }
 function incPintarTabla(){
   if(INC_ED.ind && !ES_ADMIN()) INC_ED.ind=null;
+  { const h=document.querySelector("#incTabIndAcc"); const b=h&&h.parentNode&&h.parentNode.querySelector("b");
+    if(b) b.textContent="Tabla individual"+(INC_TV.desde&&INC_TV.desde>"2000-01-01"?" · rige desde "+INC_TV.desde.split("-").reverse().join("/"):""); }
   { const g=document.querySelector("#incTablaView .inc-tablas"); if(g) g.classList.toggle("edit",!!(INC_ED.ind||INC_ED.mod)); }
   const ed=INC_ED.ind;
   if(ed){
@@ -5286,7 +5288,7 @@ async function descargarInc(){
   if(!INC_TABLA.length){
     try{
       const r=await rpc("fn_incentivos_tabla_listar",{p_dni:ING.dni,p_token:ING.token});
-      if(r && r.ok) INC_TABLA=r.items||[];
+      if(r && r.ok){ INC_TABLA=r.items||[]; INC_TV={desde:r.desde||null,ant:r.anterior||[],desdeAnt:r.desde_anterior||null}; }
     }catch(e){}
   }
   const dias=INC.dias||[], bonos=INC.bonos||[];
@@ -5321,10 +5323,11 @@ async function descargarInc(){
     usados[n]=true;
     XLSX.utils.book_append_sheet(wb, hoja([cab].concat(porArea[a].map(fila))), n);
   });
-  if(INC_TABLA.length){
-    const cats=[...new Set(INC_TABLA.map(x=>x.categoria))].sort();
-    const pcts=[...new Set(INC_TABLA.map(x=>x.pct))].sort((x,y)=>x-y);
-    const m={}; INC_TABLA.forEach(x=>{ m[x.categoria+"|"+x.pct]=+x.soles; });
+  const tablaQ = (INC_TV.desde && INC_TV.ant.length && (INC.desde||"") < INC_TV.desde) ? INC_TV.ant : INC_TABLA;   // tabla que rigió esa quincena
+  if(tablaQ.length){
+    const cats=[...new Set(tablaQ.map(x=>x.categoria))].sort();
+    const pcts=[...new Set(tablaQ.map(x=>x.pct))].sort((x,y)=>x-y);
+    const m={}; tablaQ.forEach(x=>{ m[x.categoria+"|"+x.pct]=+x.soles; });
     const wt=XLSX.utils.aoa_to_sheet(
       [["%"].concat(cats.map(c=>"CAT "+c))]
       .concat(pcts.map(p=>[p/100].concat(cats.map(c=>m[c+"|"+p])))));
@@ -5427,6 +5430,19 @@ function susCmpAuto(){
     const am = m===12 ? a+1 : a, mm = m===12 ? 1 : m+1;
     $("susPago").value = `${am}-${String(mm).padStart(2,"0")}-15`;
   }
+}
+/* La tabla de incentivos nueva (80 a 130 %) rige desde el 16-11-2026: el sustento lo dice según la quincena. */
+const INC_NUEVA_DESDE="2026-11-16";
+function susTabla(){
+  const nuevaAct = SUS.hasta >= INC_NUEVA_DESDE, antes = SUS.desde < INC_NUEVA_DESDE;
+  const cmpAntes = SUS.cmp && SUS.cmp.desde < INC_NUEVA_DESDE;
+  const f = susFecha(INC_NUEVA_DESDE);
+  const regla = !nuevaAct ? "Desde 80% el día paga según categoría y porcentaje, con la tabla de incentivos anterior; el porcentaje se topa en 100%."
+    : antes ? `Desde 80% el día paga según categoría y porcentaje: hasta el ${susFecha("2026-11-15")} con la tabla anterior (tope 100%) y desde el ${f} con la tabla nueva (80% a 130%, tope 130%).`
+    : `Desde 80% el día paga según categoría y porcentaje, con la tabla de incentivos nueva vigente desde el ${f} (80% a 130%); el porcentaje se topa en 130%.`;
+  const cambio = nuevaAct && cmpAntes
+    ? `Desde el ${f} rige la tabla de incentivos nueva (80% a 130%); la quincena anterior se pagó con la tabla anterior (tope 100%), por lo que la variación incluye el efecto del cambio de tabla.` : "";
+  return {regla, cambio};
 }
 async function armarSustento(){
   const d=($("susDesde")||{}).value, h=($("susHasta")||{}).value;
@@ -5556,6 +5572,7 @@ function susPintar(){
             Variación: <b>${vFinal.txt}</b>.</li>`:""}
       <li>Del total, <b>S/ ${susSoles(g.indiv)}</b> es producción individual y <b>S/ ${susSoles(g.modular)}</b> bono modular del área (${susPct(g.modular,g.final)} del pago).</li>
       <li>Promedio de eficiencia: <b>${Math.round(g.prom)}%</b>${ag?` (quincena anterior ${Math.round(ag.prom)}%)`:""}.</li>
+      ${susTabla().cambio?`<li>${esc(susTabla().cambio)}</li>`:""}
       <li>Quincenas anuladas por penalidad: <b>${g.penal}</b>; se dejaron de pagar S/ ${susSoles(g.bruto-g.final)} ya ganados.</li>
     </ul>
     <h3 class="sus-h">2. Pago por área</h3>
@@ -5572,7 +5589,7 @@ function susPintar(){
     <h3 class="sus-h">5. Cómo se calcula</h3>
     <ul class="sus-lista">
       <li>Cada día se mide la eficiencia de la persona (minutos producidos sobre minutos disponibles del turno, ajustados por incidencias).</li>
-      <li>Desde <b>80%</b> el día paga según la <b>categoría</b> y el porcentaje alcanzado, con la tabla de incentivos cargada en el sistema; el porcentaje se topa en 100%.</li>
+      <li>${esc(susTabla().regla)}</li>
       <li>El <b>bono modular</b> es del área y del día, no mira categorías, y se paga solo a quien tenga promedio de eficiencia <b>≥ 70%</b>; el día que la persona no tuvo porcentaje no se le paga.</li>
       <li>Una falta o una boleta virtual sin llenar anulan la quincena completa; la tardanza anula a partir de la tercera.</li>
       <li>Las cifras salen del mismo cálculo que la matriz de Incentivos, sin ningún ajuste a mano.</li>
@@ -5592,6 +5609,7 @@ function susTexto(){
   if(ag) L.push(`- Quincena anterior (${susFecha(SUS.cmp.desde)} al ${susFecha(SUS.cmp.hasta)}): S/ ${susSoles(ag.final)} para ${ag.ganan}. Variación: ${vFinal.txt}.`);
   L.push(`- Producción individual S/ ${susSoles(g.indiv)} + bono modular S/ ${susSoles(g.modular)} (${susPct(g.modular,g.final)} del pago).`);
   L.push(`- Promedio de eficiencia: ${Math.round(g.prom)}%${ag?` (antes ${Math.round(ag.prom)}%)`:""}.`);
+  if(susTabla().cambio) L.push("- "+susTabla().cambio);
   L.push(`- Quincenas anuladas por penalidad: ${g.penal} (S/ ${susSoles(g.bruto-g.final)} ganados que no se pagan).`);
   L.push("");
   L.push("2. PAGO POR ÁREA");
@@ -5616,7 +5634,7 @@ function susTexto(){
   L.push("");
   L.push("5. CÓMO SE CALCULA");
   L.push("- Eficiencia diaria = minutos producidos / minutos disponibles del turno (ajustados por incidencias).");
-  L.push("- Desde 80% el día paga según categoría y porcentaje, con la tabla de incentivos del sistema; tope 100%.");
+  L.push("- "+susTabla().regla);
   L.push("- El bono modular es del área y del día, para quien tenga promedio de eficiencia >= 70%.");
   L.push("- Una falta o una boleta sin llenar anulan la quincena; la tardanza anula desde la tercera.");
   L.push("- Cifras tomadas del cálculo de Incentivos del sistema, sin ajustes a mano.");
@@ -5669,6 +5687,7 @@ async function susPdf(){
     ...(ag?[`Quincena anterior (${susFecha(SUS.cmp.desde)} al ${susFecha(SUS.cmp.hasta)}): S/ ${susSoles(ag.final)} para ${ag.ganan}. Variación: ${vFinal.txt}.`]:[]),
     `Producción individual S/ ${susSoles(g.indiv)} + bono modular S/ ${susSoles(g.modular)} (${susPct(g.modular,g.final)} del pago).`,
     `Promedio de eficiencia: ${Math.round(g.prom)}%${ag?` (antes ${Math.round(ag.prom)}%)`:""}.`,
+    ...(susTabla().cambio?[susTabla().cambio]:[]),
     `Quincenas anuladas por penalidad: ${g.penal} (S/ ${susSoles(g.bruto-g.final)} ganados que no se pagan).`
   ]);
   doc.setFont("helvetica","bold"); doc.setFontSize(10.5); doc.setTextColor(...AZUL);
@@ -5716,7 +5735,7 @@ async function susPdf(){
     ...(g.sinCat?[`${g.sinCat} persona(s) sin categoría asignada no generan incentivo.`]:[])]);
   bloque("5. Cómo se calcula", [
     "Eficiencia diaria = minutos producidos / minutos disponibles del turno (ajustados por incidencias).",
-    "Desde 80% el día paga según categoría y porcentaje, con la tabla de incentivos del sistema; tope 100%.",
+    susTabla().regla,
     "El bono modular es del área y del día, para quien tenga promedio de eficiencia mayor o igual a 70%.",
     "Una falta o una boleta sin llenar anulan la quincena; la tardanza anula desde la tercera.",
     "Cifras tomadas del cálculo de Incentivos del sistema, sin ajustes a mano."
