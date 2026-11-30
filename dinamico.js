@@ -682,7 +682,7 @@ function contadores(){
    ARRANQUE · INGENIERÍA
    ===================================================================== */
 const GRUPOS={pasoBuscar:"Tickets",pasoLotes:"Tickets",pasoPrestadas:"Gestión",pasoAsisConf:"Tickets",pasoFeriados:"Tickets",pasoTk:"Tickets",pasoGen:"Tickets",pasoOfs:"Tickets",pasoVista:"Tickets",
-  pasoEf:"Eficiencia",pasoAudit:"Eficiencia",pasoInc:"Eficiencia",pasoDash:"Dashboards",pasoPcp:"Planificación",pasoCrono:"Planificación",
+  pasoEf:"Eficiencia",pasoAudit:"Eficiencia",pasoInc:"Eficiencia",pasoDash:"Dashboards",pasoPcp:"Planificación",pasoCrono:"Planificación",pasoCapMaq:"Planificación",
   pasoAsis:"Gestión",pasoBases:"Gestión",pasoBaseLog:"Gestión",pasoCalBase:"Gestión",pasoIncid:"Gestión",pasoFechas:"Gestión",pasoPermisos:"Gestión",
   pasoCostosBase:"Ing. Costos",pasoCostosHoy:"Ing. Costos",pasoCostosInc:"Ing. Costos",pasoCostosAsis:"Ing. Costos",
   pasoSupArea:"Operar como",pasoOpArea:"Operar como"};

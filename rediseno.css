@@ -2299,3 +2299,6 @@ label.ini-pn-campo{cursor:text}
 .tb-nav button:disabled{opacity:.35;cursor:default;}
 .tb-nav b{min-width:150px;text-align:center;}
 .tb-f{display:block;width:100%;min-width:56px;margin-top:4px;padding:3px 6px;border:1px solid var(--linea);border-radius:6px;background:var(--sup);color:var(--texto);font:12px var(--sans);}
+
+/* Capacidad por máquina (vista incrustada, sin base) */
+.capmaq-fr{display:block;width:100%;height:calc(100vh - 150px);min-height:520px;border:1px solid var(--linea);border-radius:12px;background:var(--gris-fondo)}
